@@ -1,213 +1,215 @@
 Welcome to the solacepoc wiki!
 
-VISIBILITY MANAGER
+VISIBILITY SUBSCRIPTION MANAGER
 -------------------------
-       			package com.solacesystems.jcsmp.samples.introsamples.jpm.solace;
+	package com.solacesystems.jcsmp.samples.introsamples.jpm.solace;
 
-			import java.io.IOException;
-			import java.io.StringReader;
-			import java.util.ArrayList;
-			import java.util.List;
-			import java.util.concurrent.CountDownLatch;
+	import java.io.IOException;
+	import java.io.StringReader;
+	import java.util.ArrayList;
+	import java.util.List;
+	import java.util.concurrent.CountDownLatch;
 
-			import javax.json.Json;
-			import javax.json.JsonException;
-			import javax.json.stream.JsonParser;
-			import javax.json.stream.JsonParser.Event;
+	import javax.json.Json;
+	import javax.json.JsonException;
+	import javax.json.stream.JsonParser;
+	import javax.json.stream.JsonParser.Event;
 
-			import com.solacesystems.jcsmp.BytesXMLMessage;
-			import com.solacesystems.jcsmp.CapabilityType;
-			import com.solacesystems.jcsmp.ClientName;
-			import com.solacesystems.jcsmp.JCSMPException;
-			import com.solacesystems.jcsmp.JCSMPFactory;
-			import com.solacesystems.jcsmp.JCSMPProperties;
-			import com.solacesystems.jcsmp.JCSMPSession;
-			import com.solacesystems.jcsmp.JCSMPStreamingPublishEventHandler;
-			import com.solacesystems.jcsmp.TextMessage;
-			import com.solacesystems.jcsmp.Topic;
-			import com.solacesystems.jcsmp.XMLMessageConsumer;
-			import com.solacesystems.jcsmp.XMLMessageListener;
-			import com.solacesystems.jcsmp.XMLMessageProducer;
-			import com.solacesystems.jcsmp.samples.introsamples.jpm.constants.ApplicationConstants;
-			import com.solacesystems.jcsmp.samples.introsamples.jpm.util.SolaceUtil;
-			import com.solacesystems.jcsmp.samples.introsamples.jpm.visibility.VisibilityServiceAgent;
+	import com.solacesystems.jcsmp.BytesXMLMessage;
+	import com.solacesystems.jcsmp.CapabilityType;
+	import com.solacesystems.jcsmp.ClientName;
+	import com.solacesystems.jcsmp.JCSMPException;
+	import com.solacesystems.jcsmp.JCSMPFactory;
+	import com.solacesystems.jcsmp.JCSMPProperties;
+	import com.solacesystems.jcsmp.JCSMPSession;
+	import com.solacesystems.jcsmp.JCSMPStreamingPublishEventHandler;
+	import com.solacesystems.jcsmp.TextMessage;
+	import com.solacesystems.jcsmp.Topic;
+	import com.solacesystems.jcsmp.XMLMessageConsumer;
+	import com.solacesystems.jcsmp.XMLMessageListener;
+	import com.solacesystems.jcsmp.XMLMessageProducer;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.constants.ApplicationConstants;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.util.SolaceUtil;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.visibility.VisibilityServiceAgent;
 
-			/**
-			 * VisibilitySubscriptionManager- Manager handling the OBO subscription for the clients by utilizing visibility
-			 * service to check access control on GWM ID
-			 */
-			public class VisibilitySubscriptionManager 
-			{
+	/**
+	 * VisibilitySubscriptionManager- Manager handling the OBO subscription for the clients by utilizing visibility
+	 * service to check access control on GWM ID
+	 */
+	public class VisibilitySubscriptionManager 
+	{
 
-				final CountDownLatch latch = new CountDownLatch(10);
-
-
-
-				/**
-				 * Connect to VMR,
-				 * listen for OBO subscribers on OBO subscription topic
-				 * Check the client access from Visibility Service and allow subscription
-				 * 
-				 * @param args - the command line arguments passed into the program
-				 * @throws JCSMPException
-				 * @throws IOException
-				 * @throws InterruptedException
-				 */
-				public void run(String... args) throws JCSMPException 
-				{ 
-					System.out.println("VisibilitySubscriptionManager initializing...");
-
-					final String solaceRouter =args.length>0? args[0]:ApplicationConstants.SOLACE_VMR_HOST;
-					final String vpn = args.length>1? args[1]:ApplicationConstants.SOLACE_MESSAGE_VPN;
-					final String user =args.length>2? args[2]:ApplicationConstants.SOLACE_OBO_USER;
-					final String pw = "default";
-					final String oBOSubscriptionManagersWellKnownTopic =ApplicationConstants.OBO_SUB_MANAGER_TOPIC;
-					
-					final JCSMPProperties properties =SolaceUtil.getJCSMPProperties(solaceRouter, vpn, user, pw);
-					
-					final JCSMPSession session =  JCSMPFactory.onlyInstance().createSession(properties);
+		final CountDownLatch latch = new CountDownLatch(10);
 
 
-					session.connect();
 
-					// lets check the capabilities of this session and ensure that the client username
-					// which was used to connect has the 'subscription manager' property enabled.
-					if (!session.isCapable(CapabilityType.SUBSCRIPTION_MANAGER)) {
-						System.out.println("This agent's client username '" + user + "' must have 'subscription manager' enabled.");
-						System.exit(0);
-					}
+		/**
+		 * Connect to VMR,
+		 * listen for OBO subscribers on OBO subscription topic
+		 * Check the client access from Visibility Service and allow subscription
+		 * 
+		 * @param args - the command line arguments passed into the program
+		 * @throws JCSMPException
+		 * @throws IOException
+		 * @throws InterruptedException
+		 */
+		public void run(String... args) throws JCSMPException 
+		{ 
+			System.out.println("VisibilitySubscriptionManager initializing...");
 
-					/** Anonymous inner-class for handling publishing events */
-					final XMLMessageProducer prod = session.getMessageProducer(new JCSMPStreamingPublishEventHandler() {
-						public void responseReceived(String messageID) {
-							System.out.println("Producer received response for msg: " + messageID);
-						}
-						public void handleError(String messageID, JCSMPException e, long timestamp) {
-							System.out.printf("Producer received error for msg: %s@%s - %s%n",
-									messageID,timestamp,e);
-						}
-					});
-					/** Anonymous inner-class for handling incoming messages */
-					final XMLMessageConsumer cons = session.getMessageConsumer(new XMLMessageListener() {
-						public void onReceive(BytesXMLMessage msg) {
-							if (msg instanceof TextMessage) {
-								TextMessage txtMsg = (TextMessage) msg;
+			final String solaceRouter =args.length>0? args[0]:ApplicationConstants.SOLACE_VMR_HOST;
+			final String vpn = args.length>1? args[1]:ApplicationConstants.SOLACE_MESSAGE_VPN;
+			final String user =args.length>2? args[2]:ApplicationConstants.SOLACE_OBO_USER;
+			final String pw = "default";
+			final String oBOSubscriptionManagersWellKnownTopic =ApplicationConstants.OBO_SUB_MANAGER_TOPIC;
+			
+			final JCSMPProperties properties =SolaceUtil.getJCSMPProperties(solaceRouter, vpn, user, pw);
+			
+			final JCSMPSession session =  JCSMPFactory.onlyInstance().createSession(properties);
+
+
+			session.connect();
+
+			// lets check the capabilities of this session and ensure that the client username
+			// which was used to connect has the 'subscription manager' property enabled.
+			if (!session.isCapable(CapabilityType.SUBSCRIPTION_MANAGER)) {
+				System.out.println("This agent's client username '" + user + "' must have 'subscription manager' enabled.");
+				System.exit(0);
+			}
+
+			/** Anonymous inner-class for handling publishing events */
+			final XMLMessageProducer prod = session.getMessageProducer(new JCSMPStreamingPublishEventHandler() {
+				public void responseReceived(String messageID) {
+					System.out.println("Producer received response for msg: " + messageID);
+				}
+				public void handleError(String messageID, JCSMPException e, long timestamp) {
+					System.out.printf("Producer received error for msg: %s@%s - %s%n",
+							messageID,timestamp,e);
+				}
+			});
+			/** Anonymous inner-class for handling incoming messages */
+			final XMLMessageConsumer cons = session.getMessageConsumer(new XMLMessageListener() {
+				public void onReceive(BytesXMLMessage msg) {
+					if (msg instanceof TextMessage) {
+						TextMessage txtMsg = (TextMessage) msg;
+
+						try {
+
+							ClientName clientName = JCSMPFactory.onlyInstance().createClientName(txtMsg.getSenderId());
+
+							List<String> requestedGwmIds = new ArrayList<String>();
+							JsonParser parser = Json.createParser(new StringReader(txtMsg.getText()));
+
+
+							Event event;
+							while (parser.hasNext()) {
+								event = parser.next();
+								if(event == Event.START_ARRAY){
+									while ((event = parser.next()) == Event.VALUE_STRING) {
+										requestedGwmIds.add(parser.getString());
+									}
+									System.out.printf("Found the following IDs: %s%n",requestedGwmIds);
+									break;
+								}
+							}
+							String topic = msg.getDestination().getName();
+							String sid = topic.split("\\/")[3].replace(">", "");
+
+							List<String> allowedGwmClientds=performVisibilityEmployeeCheck(sid, requestedGwmIds);
+
+							String replyText="";
+							for (String gwmClientId : allowedGwmClientds) {
+								String topicName= String.format(ApplicationConstants.MESSAGE_PUB_SUB_TOPIC,gwmClientId);
+								// make the subscription on behalf of the client. 
+								ClientName clientNameObject = JCSMPFactory.onlyInstance().createClientName(clientName.getName());
+								Topic requestedTopic = JCSMPFactory.onlyInstance().createTopic(topicName);
 
 								try {
-
-									ClientName clientName = JCSMPFactory.onlyInstance().createClientName(txtMsg.getSenderId());
-
-									List<String> requestedGwmIds = new ArrayList<String>();
-									JsonParser parser = Json.createParser(new StringReader(txtMsg.getText()));
-
-
-									Event event;
-									while (parser.hasNext()) {
-										event = parser.next();
-										if(event == Event.START_ARRAY){
-											while ((event = parser.next()) == Event.VALUE_STRING) {
-												requestedGwmIds.add(parser.getString());
-											}
-											System.out.printf("Found the following IDs: %s%n",requestedGwmIds);
-											break;
-										}
-									}
-									String topic = msg.getDestination().getName();
-									String sid = topic.split("\\/")[3].replace(">", "");
-
-									List<String> allowedGwmClientds=performVisibilityEmployeeCheck(sid, requestedGwmIds);
-
-									String replyText="";
-									for (String gwmClientId : allowedGwmClientds) {
-										String topicName= String.format(ApplicationConstants.MESSAGE_PUB_SUB_TOPIC,gwmClientId);
-										// make the subscription on behalf of the client. 
-										ClientName clientNameObject = JCSMPFactory.onlyInstance().createClientName(clientName.getName());
-										Topic requestedTopic = JCSMPFactory.onlyInstance().createTopic(topicName);
-
-										try {
-											session.addSubscription(clientNameObject, requestedTopic, JCSMPSession.WAIT_FOR_CONFIRM);
-											System.out.println("The subscription has been successfully made on the router.");
-										} catch (JCSMPException e) {
-											replyText = "ERROR: "+gwmClientId+" " + e.getMessage();
-										}
-
-										replyText=replyText.concat(", "+gwmClientId);
-
-										// this is where we would check with an external data source to confirm if the client is entitled 
-										// to the requested topic
-										System.out.printf("TextMessage received: from client '%s for topic %s\n",clientName, topicName);
-
-									}
-									// send the reply to the client
-									TextMessage reply = JCSMPFactory.onlyInstance().createMessage(TextMessage.class);
-									reply.setText(replyText);
-									prod.sendReply(txtMsg, reply);
-
-									// trigger the main thread
-									latch.countDown();
-								} catch (JCSMPException | IOException e) {
-									e.printStackTrace();
+									session.addSubscription(clientNameObject, requestedTopic, JCSMPSession.WAIT_FOR_CONFIRM);
+									System.out.println("The subscription has been successfully made on the router.");
+								} catch (JCSMPException e) {
+									replyText = "ERROR: "+gwmClientId+" " + e.getMessage();
 								}
 
-							} 
+								replyText=replyText.concat(", "+gwmClientId);
+
+								// this is where we would check with an external data source to confirm if the client is entitled 
+								// to the requested topic
+								System.out.printf("TextMessage received: from client '%s for topic %s\n",clientName, topicName);
+
+							}
+							// send the reply to the client
+							TextMessage reply = JCSMPFactory.onlyInstance().createMessage(TextMessage.class);
+							reply.setText(replyText);
+							prod.sendReply(txtMsg, reply);
+
+							// trigger the main thread
+							latch.countDown();
+						} catch (JCSMPException | IOException e) {
+							e.printStackTrace();
 						}
-						public void onException(JCSMPException e) {
-							System.out.printf("Consumer received exception: %s%n",e);
-						}
-					});
-					cons.start();
-					System.out.println("Consumer and producer created...");
 
-					// subscribe to 'obo', the topic which this agent will accept requests on.
-					JCSMPFactory fact = JCSMPFactory.onlyInstance();
-					final Topic agentServiceTopic = fact.createTopic(oBOSubscriptionManagersWellKnownTopic);
-					session.addSubscription(agentServiceTopic, true);
-
-					// lets just wait until we've processed a message. 
-					try {
-						latch.await(); // block here until message received, and latch will flip
-					} catch (InterruptedException e) {
-						System.out.println("I was awoken while waiting");
-					}        
-					// and then exit
-					session.closeSession();
-					System.out.println("Exiting.");
+					} 
 				}
-
-
-				private List<String> performVisibilityEmployeeCheck(String sid, List<String> requestedGwmIds) throws IOException {
-
-
-					String response;
-
-					System.out.printf("Requesting Visibility service for: %s%n",requestedGwmIds);
-					response = VisibilityServiceAgent.getVisibility(ApplicationConstants.VISIBILITY_SERVICE_URL, sid, requestedGwmIds);
-					System.out.printf("Response from Visibility service : %s%n",response);
-
-					List<String> allowedGwmIds = new ArrayList<String>();
-					System.out.printf("Attempting to parse result: %s%n",response);
-					JsonParser parser = Json.createParser(new StringReader(response));	
-					if (parser.next() != Event.START_ARRAY) {
-						throw new JsonException("expecting an array in Visibility reponse");
-					}
-					while (parser.next() == Event.VALUE_STRING) {
-						allowedGwmIds.add(parser.getString());
-					}
-					return allowedGwmIds;
+				public void onException(JCSMPException e) {
+					System.out.printf("Consumer received exception: %s%n",e);
 				}
+			});
+			cons.start();
+			System.out.println("Consumer and producer created...");
 
-				/**
-				 * VisibilitySubscriptionManager program to illustrate how a Subscription Manager 
-				 * can be implemented.
-				 * @param args
-				 * @throws JCSMPException
-				 */
-				public static void main(String... args) throws JCSMPException 
-				{
-					VisibilitySubscriptionManager me = new VisibilitySubscriptionManager();
-					me.run(args);
-				}
+			// subscribe to 'obo', the topic which this agent will accept requests on.
+			JCSMPFactory fact = JCSMPFactory.onlyInstance();
+			final Topic agentServiceTopic = fact.createTopic(oBOSubscriptionManagersWellKnownTopic);
+			session.addSubscription(agentServiceTopic, true);
+
+			// lets just wait until we've processed a message. 
+			try {
+				latch.await(); // block here until message received, and latch will flip
+			} catch (InterruptedException e) {
+				System.out.println("I was awoken while waiting");
+			}        
+			// and then exit
+			session.closeSession();
+			System.out.println("Exiting.");
+		}
+
+
+		private List<String> performVisibilityEmployeeCheck(String sid, List<String> requestedGwmIds) throws IOException {
+
+
+			String response;
+
+			System.out.printf("Requesting Visibility service for: %s%n",requestedGwmIds);
+			response = VisibilityServiceAgent.getVisibility(ApplicationConstants.VISIBILITY_SERVICE_URL, sid, requestedGwmIds);
+			System.out.printf("Response from Visibility service : %s%n",response);
+
+			List<String> allowedGwmIds = new ArrayList<String>();
+			System.out.printf("Attempting to parse result: %s%n",response);
+			JsonParser parser = Json.createParser(new StringReader(response));	
+			if (parser.next() != Event.START_ARRAY) {
+				throw new JsonException("expecting an array in Visibility reponse");
 			}
+			while (parser.next() == Event.VALUE_STRING) {
+				allowedGwmIds.add(parser.getString());
+			}
+			return allowedGwmIds;
+		}
+
+		/**
+		 * VisibilitySubscriptionManager program to illustrate how a Subscription Manager 
+		 * can be implemented.
+		 * @param args
+		 * @throws JCSMPException
+		 */
+		public static void main(String... args) throws JCSMPException 
+		{
+			VisibilitySubscriptionManager me = new VisibilitySubscriptionManager();
+			me.run(args);
+		}
+	}  
+
+
 ---------------------------------------------------------------------------
 
 CLIENT
