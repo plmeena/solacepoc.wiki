@@ -215,460 +215,459 @@ VISIBILITY SUBSCRIPTION MANAGER
 CLIENT
 -------------------------------
 
-package com.solacesystems.jcsmp.samples.introsamples.jpm.solace;
+    	package com.solacesystems.jcsmp.samples.introsamples.jpm.solace;
 
 
-import java.io.IOException;
+	import java.io.IOException;
 
-import com.solacesystems.jcsmp.BytesXMLMessage;
-import com.solacesystems.jcsmp.JCSMPException;
-import com.solacesystems.jcsmp.JCSMPFactory;
-import com.solacesystems.jcsmp.JCSMPProperties;
-import com.solacesystems.jcsmp.JCSMPRequestTimeoutException;
-import com.solacesystems.jcsmp.JCSMPSession;
-import com.solacesystems.jcsmp.JCSMPStreamingPublishEventHandler;
-import com.solacesystems.jcsmp.Requestor;
-import com.solacesystems.jcsmp.TextMessage;
-import com.solacesystems.jcsmp.Topic;
-import com.solacesystems.jcsmp.XMLMessageConsumer;
-import com.solacesystems.jcsmp.XMLMessageListener;
-import com.solacesystems.jcsmp.XMLMessageProducer;
-import com.solacesystems.jcsmp.samples.introsamples.jpm.constants.ApplicationConstants;
-import com.solacesystems.jcsmp.samples.introsamples.jpm.util.JsonDataUtil;
-import com.solacesystems.jcsmp.samples.introsamples.jpm.util.SolaceUtil;
-
-/**
- *  @author Prabhu Lal Meena
- *  This Client will request subscription with SID and GWM IDs to OBO subscription topic
- *  Client will be subscribed to permitted GMW Id topics
- */
-
-public class Client 
-{
-
+	import com.solacesystems.jcsmp.BytesXMLMessage;
+	import com.solacesystems.jcsmp.JCSMPException;
+	import com.solacesystems.jcsmp.JCSMPFactory;
+	import com.solacesystems.jcsmp.JCSMPProperties;
+	import com.solacesystems.jcsmp.JCSMPRequestTimeoutException;
+	import com.solacesystems.jcsmp.JCSMPSession;
+	import com.solacesystems.jcsmp.JCSMPStreamingPublishEventHandler;
+	import com.solacesystems.jcsmp.Requestor;
+	import com.solacesystems.jcsmp.TextMessage;
+	import com.solacesystems.jcsmp.Topic;
+	import com.solacesystems.jcsmp.XMLMessageConsumer;
+	import com.solacesystems.jcsmp.XMLMessageListener;
+	import com.solacesystems.jcsmp.XMLMessageProducer;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.constants.ApplicationConstants;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.util.JsonDataUtil;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.util.SolaceUtil;
 
 	/**
-	 * Connect to VMR
-	 * Request subscription for provided GWM Ids
-	 * Listen to published messages for allowed topics
-	 * 
-	 * @param args - the command line arguments passed into the program
-	 * @throws JCSMPException
-	 * @throws IOException
-	 * @throws InterruptedException
+	 *  @author Prabhu Lal Meena
+	 *  This Client will request subscription with SID and GWM IDs to OBO subscription topic
+	 *  Client will be subscribed to permitted GMW Id topics
 	 */
-	public void run(String... args) throws JCSMPException, IOException { 
-		System.out.println("Client initializing...");
-		if (args.length < 1) {
-			throw new IllegalArgumentException("You must pass in the client SID as " + 
-					"the only command line argument.");
-		}
-		final String sid =args[0];
-		final String solaceRouter =args.length>3? args[1]:ApplicationConstants.SOLACE_VMR_HOST;
-		final String vpn = args.length>3? args[2]:ApplicationConstants.SOLACE_MESSAGE_VPN;
-		final String user =args.length>3? args[3]:ApplicationConstants.SOLACE_SUB_USER;
-		final String pw = "default";
-		final String oboAgentsWellKnownTopic =  String.format(ApplicationConstants.OBO_SUB_CLIENT_TOPIC,sid);;
 
-		// Create a JCSMP Session
-		final JCSMPProperties properties =SolaceUtil.getJCSMPProperties(solaceRouter, vpn, user, pw);
-
-
-		final JCSMPSession session =  JCSMPFactory.onlyInstance().createSession(properties);
-		session.connect();
-
-		@SuppressWarnings("unused")
-		XMLMessageProducer prod = session.getMessageProducer(new JCSMPStreamingPublishEventHandler() {
-			public void responseReceived(String messageID) {
-				System.out.println("Producer received response for msg: " + messageID);
-			}
-			public void handleError(String messageID, JCSMPException e, long timestamp) {
-				System.out.printf("Producer received error for msg: %s@%s - %s%n",
-						messageID,timestamp,e);
-			}
-		});
-
-		final XMLMessageConsumer cons = session.getMessageConsumer(new XMLMessageListener() {
-			// this method called by the Solace API when messages arrive
-			public void onReceive(BytesXMLMessage msg) {
-
-				System.out.println("=================Recieved Message from sender :"+msg.getSenderId()+"=============\n");
-				if (msg instanceof TextMessage) {
-					TextMessage txtMsg = (TextMessage) msg;
-					String text = txtMsg.getText();
-					System.out.println(text+"\n");
-				}
-			}
-			public void onException(JCSMPException e) {
-				System.out.printf("Consumer received exception: %s%n",e);
-			}
-		});
-		cons.start();
-		System.out.println("Consumer and producer created...");
-
-
-		final Topic topic = JCSMPFactory.onlyInstance().createTopic(oboAgentsWellKnownTopic);
-
-		TextMessage  textMessage = JCSMPFactory.onlyInstance().createMessage(TextMessage .class);
-		textMessage.setText(JsonDataUtil.getGwmClientIds());
-
-		String myClientName = (String) session.getProperty(JCSMPProperties.CLIENT_NAME);
-		textMessage.setSenderId(myClientName);
-
-		System.out.printf("Connected. About to send request '%s' to topic '%s'...%n", JsonDataUtil.getGwmClientIds(),topic.getName());
-
-
-		Requestor requestor = session.createRequestor();
-		try {
-			TextMessage responseMsg = (TextMessage) requestor.request(textMessage, 5000, topic);
-			if (responseMsg != null) {
-				if (responseMsg instanceof TextMessage) {
-					System.out.println("recieved a reply: " + responseMsg.dump());
-					System.out.println("Check the router to see your subscription to '" + JsonDataUtil.getGwmClientIds() + "'.");
-					System.out.println("Press <return> to exit.");
-					System.in.read();
-				}
-			}
-		}
-		catch (JCSMPRequestTimeoutException ex) {
-			System.out.println("No reply was recieved.");
-		}
-		// close up and quit
-		session.closeSession();
-	}
-	/**
-	 * Client requesting dynamic topic subscription/OBO
-	 * @param args
-	 * @throws JCSMPException
-	 * @throws IOException
-	 */
-	public static void main(String... args) throws JCSMPException, IOException 
+	public class Client 
 	{
-		Client me = new Client();
-		me.run(args);
+
+
+		/**
+		 * Connect to VMR
+		 * Request subscription for provided GWM Ids
+		 * Listen to published messages for allowed topics
+		 * 
+		 * @param args - the command line arguments passed into the program
+		 * @throws JCSMPException
+		 * @throws IOException
+		 * @throws InterruptedException
+		 */
+		public void run(String... args) throws JCSMPException, IOException { 
+			System.out.println("Client initializing...");
+			if (args.length < 1) {
+				throw new IllegalArgumentException("You must pass in the client SID as " + 
+						"the only command line argument.");
+			}
+			final String sid =args[0];
+			final String solaceRouter =args.length>3? args[1]:ApplicationConstants.SOLACE_VMR_HOST;
+			final String vpn = args.length>3? args[2]:ApplicationConstants.SOLACE_MESSAGE_VPN;
+			final String user =args.length>3? args[3]:ApplicationConstants.SOLACE_SUB_USER;
+			final String pw = "default";
+			final String oboAgentsWellKnownTopic =  String.format(ApplicationConstants.OBO_SUB_CLIENT_TOPIC,sid);;
+
+			// Create a JCSMP Session
+			final JCSMPProperties properties =SolaceUtil.getJCSMPProperties(solaceRouter, vpn, user, pw);
+
+
+			final JCSMPSession session =  JCSMPFactory.onlyInstance().createSession(properties);
+			session.connect();
+
+			@SuppressWarnings("unused")
+			XMLMessageProducer prod = session.getMessageProducer(new JCSMPStreamingPublishEventHandler() {
+				public void responseReceived(String messageID) {
+					System.out.println("Producer received response for msg: " + messageID);
+				}
+				public void handleError(String messageID, JCSMPException e, long timestamp) {
+					System.out.printf("Producer received error for msg: %s@%s - %s%n",
+							messageID,timestamp,e);
+				}
+			});
+
+			final XMLMessageConsumer cons = session.getMessageConsumer(new XMLMessageListener() {
+				// this method called by the Solace API when messages arrive
+				public void onReceive(BytesXMLMessage msg) {
+
+					System.out.println("=================Recieved Message from sender :"+msg.getSenderId()+"=============\n");
+					if (msg instanceof TextMessage) {
+						TextMessage txtMsg = (TextMessage) msg;
+						String text = txtMsg.getText();
+						System.out.println(text+"\n");
+					}
+				}
+				public void onException(JCSMPException e) {
+					System.out.printf("Consumer received exception: %s%n",e);
+				}
+			});
+			cons.start();
+			System.out.println("Consumer and producer created...");
+
+
+			final Topic topic = JCSMPFactory.onlyInstance().createTopic(oboAgentsWellKnownTopic);
+
+			TextMessage  textMessage = JCSMPFactory.onlyInstance().createMessage(TextMessage .class);
+			textMessage.setText(JsonDataUtil.getGwmClientIds());
+
+			String myClientName = (String) session.getProperty(JCSMPProperties.CLIENT_NAME);
+			textMessage.setSenderId(myClientName);
+
+			System.out.printf("Connected. About to send request '%s' to topic '%s'...%n", JsonDataUtil.getGwmClientIds(),topic.getName());
+
+
+			Requestor requestor = session.createRequestor();
+			try {
+				TextMessage responseMsg = (TextMessage) requestor.request(textMessage, 5000, topic);
+				if (responseMsg != null) {
+					if (responseMsg instanceof TextMessage) {
+						System.out.println("recieved a reply: " + responseMsg.dump());
+						System.out.println("Check the router to see your subscription to '" + JsonDataUtil.getGwmClientIds() + "'.");
+						System.out.println("Press <return> to exit.");
+						System.in.read();
+					}
+				}
+			}
+			catch (JCSMPRequestTimeoutException ex) {
+				System.out.println("No reply was recieved.");
+			}
+			// close up and quit
+			session.closeSession();
+		}
+		/**
+		 * Client requesting dynamic topic subscription/OBO
+		 * @param args
+		 * @throws JCSMPException
+		 * @throws IOException
+		 */
+		public static void main(String... args) throws JCSMPException, IOException 
+		{
+			Client me = new Client();
+			me.run(args);
+		}
 	}
-}
 
 ------------------------------------------------------
 
 TransactionDataPublisher
 -----------------------------------
+	package com.solacesystems.jcsmp.samples.introsamples.jpm.solace;
 
-package com.solacesystems.jcsmp.samples.introsamples.jpm.solace;
+	import java.io.IOException;
 
-import java.io.IOException;
+	import javax.json.JsonArray;
 
-import javax.json.JsonArray;
-
-import com.solacesystems.jcsmp.JCSMPException;
-import com.solacesystems.jcsmp.JCSMPFactory;
-import com.solacesystems.jcsmp.JCSMPProperties;
-import com.solacesystems.jcsmp.JCSMPSession;
-import com.solacesystems.jcsmp.JCSMPStreamingPublishEventHandler;
-import com.solacesystems.jcsmp.TextMessage;
-import com.solacesystems.jcsmp.Topic;
-import com.solacesystems.jcsmp.XMLMessageProducer;
-import com.solacesystems.jcsmp.samples.introsamples.jpm.constants.ApplicationConstants;
-import com.solacesystems.jcsmp.samples.introsamples.jpm.util.JsonDataUtil;
-import com.solacesystems.jcsmp.samples.introsamples.jpm.util.SolaceUtil;
-
-/**
- * @author Prabhu Lal Meena
- * 
- * Simple transaction data publisher. It will read the data from json file and publish to 
- * topic "WLTH/GWMCLIENTID/%s" where %s is GWM ID
- * it will publish data to unique dynamically created topic for each GWM ID
- * 
- */
-
-public class TransactionDataPublisher {
-
+	import com.solacesystems.jcsmp.JCSMPException;
+	import com.solacesystems.jcsmp.JCSMPFactory;
+	import com.solacesystems.jcsmp.JCSMPProperties;
+	import com.solacesystems.jcsmp.JCSMPSession;
+	import com.solacesystems.jcsmp.JCSMPStreamingPublishEventHandler;
+	import com.solacesystems.jcsmp.TextMessage;
+	import com.solacesystems.jcsmp.Topic;
+	import com.solacesystems.jcsmp.XMLMessageProducer;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.constants.ApplicationConstants;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.util.JsonDataUtil;
+	import com.solacesystems.jcsmp.samples.introsamples.jpm.util.SolaceUtil;
 
 	/**
-	 * Initialize the connection with VMR, creates dynamic topic if doesn't exist 
-	 * and publish the transaction data 
+	 * @author Prabhu Lal Meena
 	 * 
-	 * @param args - the command line arguments passed into the program
-	 * @throws JCSMPException
-	 * @throws IOException
-	 * @throws InterruptedException
+	 * Simple transaction data publisher. It will read the data from json file and publish to 
+	 * topic "WLTH/GWMCLIENTID/%s" where %s is GWM ID
+	 * it will publish data to unique dynamically created topic for each GWM ID
+	 * 
 	 */
-	public void run(String... args) throws JCSMPException, IOException, InterruptedException { 
-		System.out.println("TransactionDataPublisher initializing...");
 
-		final String solaceRouter =args.length>0? args[0]:ApplicationConstants.SOLACE_VMR_HOST;
-		final String vpn = args.length>1? args[1]:ApplicationConstants.SOLACE_MESSAGE_VPN;
-		final String user =args.length>2? args[2]:ApplicationConstants.SOLACE_PUB_USER;
-		final String pw = "default";
-		
-		// Retrieve Solace VMR connection properties
-		final JCSMPProperties properties = SolaceUtil.getJCSMPProperties(solaceRouter, vpn, user, pw); 
+	public class TransactionDataPublisher {
 
-		//Create session and connect to VMR
-		final JCSMPSession session =  JCSMPFactory.onlyInstance().createSession(properties);
-		session.connect();
 
-		System.out.println("Publisher is connected");
+		/**
+		 * Initialize the connection with VMR, creates dynamic topic if doesn't exist 
+		 * and publish the transaction data 
+		 * 
+		 * @param args - the command line arguments passed into the program
+		 * @throws JCSMPException
+		 * @throws IOException
+		 * @throws InterruptedException
+		 */
+		public void run(String... args) throws JCSMPException, IOException, InterruptedException { 
+			System.out.println("TransactionDataPublisher initializing...");
 
-		XMLMessageProducer prod = session.getMessageProducer(new JCSMPStreamingPublishEventHandler() {
-			public void responseReceived(String messageID) {
-				System.out.println("Producer received response for msg: " + messageID);
-			}
-			public void handleError(String messageID, JCSMPException e, long timestamp) {
-				System.out.printf("Producer received error for msg: %s@%s - %s%n",
-						messageID,timestamp,e);
-			}
-		});
-
-		JsonArray jsonArray=JsonDataUtil.getTxnJsonData();
-
-		for (int i=0;i<jsonArray.size();i++) {
+			final String solaceRouter =args.length>0? args[0]:ApplicationConstants.SOLACE_VMR_HOST;
+			final String vpn = args.length>1? args[1]:ApplicationConstants.SOLACE_MESSAGE_VPN;
+			final String user =args.length>2? args[2]:ApplicationConstants.SOLACE_PUB_USER;
+			final String pw = "default";
 			
-			String message=jsonArray.getJsonObject(i).toString();
-			String gwmClientId=JsonDataUtil.getGwmClientId(jsonArray.getJsonObject(i));
-			String publishOnTopic= String.format(ApplicationConstants.MESSAGE_PUB_SUB_TOPIC,gwmClientId);
-			
-			final Topic topic = JCSMPFactory.onlyInstance().createTopic(publishOnTopic);
+			// Retrieve Solace VMR connection properties
+			final JCSMPProperties properties = SolaceUtil.getJCSMPProperties(solaceRouter, vpn, user, pw); 
 
-			System.out.println("\nPublishing message--->  " + message + " \n on topic---> " + publishOnTopic);
+			//Create session and connect to VMR
+			final JCSMPSession session =  JCSMPFactory.onlyInstance().createSession(properties);
+			session.connect();
 
-			TextMessage msg = JCSMPFactory.onlyInstance().createMessage(TextMessage.class);
-			msg.setText( message);
+			System.out.println("Publisher is connected");
 
-			prod.send(msg, topic);
+			XMLMessageProducer prod = session.getMessageProducer(new JCSMPStreamingPublishEventHandler() {
+				public void responseReceived(String messageID) {
+					System.out.println("Producer received response for msg: " + messageID);
+				}
+				public void handleError(String messageID, JCSMPException e, long timestamp) {
+					System.out.printf("Producer received error for msg: %s@%s - %s%n",
+							messageID,timestamp,e);
+				}
+			});
 
-			Thread.sleep(1000);
+			JsonArray jsonArray=JsonDataUtil.getTxnJsonData();
+
+			for (int i=0;i<jsonArray.size();i++) {
+				
+				String message=jsonArray.getJsonObject(i).toString();
+				String gwmClientId=JsonDataUtil.getGwmClientId(jsonArray.getJsonObject(i));
+				String publishOnTopic= String.format(ApplicationConstants.MESSAGE_PUB_SUB_TOPIC,gwmClientId);
+				
+				final Topic topic = JCSMPFactory.onlyInstance().createTopic(publishOnTopic);
+
+				System.out.println("\nPublishing message--->  " + message + " \n on topic---> " + publishOnTopic);
+
+				TextMessage msg = JCSMPFactory.onlyInstance().createMessage(TextMessage.class);
+				msg.setText( message);
+
+				prod.send(msg, topic);
+
+				Thread.sleep(1000);
+			}
+
+			System.out.println("\nAll " + jsonArray.size() + " content messages were sent. Exiting.");
+
 		}
 
-		System.out.println("\nAll " + jsonArray.size() + " content messages were sent. Exiting.");
+
+		/**
+		 * Entry Point
+		 * @param args
+		 * @throws JCSMPException
+		 * @throws IOException
+		 * @throws InterruptedException
+		 */
+		public static void main(String[] args) throws JCSMPException, IOException, InterruptedException {
+			TransactionDataPublisher me = new TransactionDataPublisher();
+			me.run(args);
+		}
 
 	}
-
-
-	/**
-	 * Entry Point
-	 * @param args
-	 * @throws JCSMPException
-	 * @throws IOException
-	 * @throws InterruptedException
-	 */
-	public static void main(String[] args) throws JCSMPException, IOException, InterruptedException {
-		TransactionDataPublisher me = new TransactionDataPublisher();
-		me.run(args);
-	}
-
-}
 
 --------------------------------------------------------
 ApplicationConstants
 -------------------------
 
+	package com.solacesystems.jcsmp.samples.introsamples.jpm.constants;
 
-package com.solacesystems.jcsmp.samples.introsamples.jpm.constants;
+	public class ApplicationConstants {
+		public static final String VISIBILITY_SERVICE_URL="https://%s/visibilityrest/api/visibility/check/employee/%s/gwmIds";
+		
+		public static final String OBO_SUB_MANAGER_TOPIC="WLTH/req/sub_trans/>";
+		public static final String OBO_SUB_CLIENT_TOPIC="WLTH/req/sub_trans/%s>";
+		public static final String MESSAGE_PUB_SUB_TOPIC="WLTH/GWMCLIENTID/%s/>";
+		
+		public static final String	SOLACE_VMR_HOST="192.30.153.194";
+		public static final String	SOLACE_MESSAGE_VPN="jpm_wealth_poc";
+		public static final String SOLACE_OBO_USER="jpm_admin";
+		public static final String SOLACE_SUB_USER="jpm_sub";
+		public static final String SOLACE_PUB_USER="jpm_pub";
+		
+		
+		public static final String JANUS_USERNAME = "user_sid";
+		public static final String JANUS_AUTH_URL = "https://service-token.com/sso/action/login";
+		public static final String CRED_VAULT = "45y5j6j";
+		public static final String JANUS_LIC_KEY = "565765unmn7i";
+		public static final String token="4h5be6u88n67i76in7788";
 
-public class ApplicationConstants {
-	public static final String VISIBILITY_SERVICE_URL="https://%s/visibilityrest/api/visibility/check/employee/%s/gwmIds";
-	
-	public static final String OBO_SUB_MANAGER_TOPIC="WLTH/req/sub_trans/>";
-	public static final String OBO_SUB_CLIENT_TOPIC="WLTH/req/sub_trans/%s>";
-	public static final String MESSAGE_PUB_SUB_TOPIC="WLTH/GWMCLIENTID/%s/>";
-	
-	public static final String	SOLACE_VMR_HOST="192.30.153.194";
-	public static final String	SOLACE_MESSAGE_VPN="jpm_wealth_poc";
-	public static final String SOLACE_OBO_USER="jpm_admin";
-	public static final String SOLACE_SUB_USER="jpm_sub";
-	public static final String SOLACE_PUB_USER="jpm_pub";
-	
-	
-	public static final String JANUS_USERNAME = "user_sid";
-	public static final String JANUS_AUTH_URL = "https://service-token.com/sso/action/login";
-	public static final String CRED_VAULT = "45y5j6j";
-	public static final String JANUS_LIC_KEY = "565765unmn7i";
-	public static final String token="4h5be6u88n67i76in7788";
+		public static final String VISIBILITY_HOST="service_host";
 
-	public static final String VISIBILITY_HOST="service_host";
+	}
 
-}
 
 -----------------------------------------
 Transaction
 ----------
-package com.solacesystems.jcsmp.samples.introsamples.jpm.entity;
+	package com.solacesystems.jcsmp.samples.introsamples.jpm.entity;
 
-import java.util.Date;
+	import java.util.Date;
 
-public class Transaction {
-	private String businessSystem;
-	private String deleteIndicator;
-	private String entityCode;
-	private String accountId;
-	private Date systemDate;
-	private String reversal;
-	private String transactionAssetType;
-	private String operationDate;
-	private String rubricAccountId;
-	private String transactionAmount;
-	private Date valueDate;
-	private Date expiryDate;
-	private String contractTypeId;
-	private String originalContractId;
-	private String numberOfDays;
-	private String baseRate;
-	private String interestRate;
-	private String margin;
-	private String taxRate;
-	private String feeRate;
-	private String commissionRate;
-	private String contractReference;
-	private String contractDescription;                             
-	private String transactionCurrencyCd;
-	public String getBusinessSystem() {
-		return businessSystem;
-	}
-	public void setBusinessSystem(String businessSystem) {
-		this.businessSystem = businessSystem;
-	}
-	public String getDeleteIndicator() {
-		return deleteIndicator;
-	}
-	public void setDeleteIndicator(String deleteIndicator) {
-		this.deleteIndicator = deleteIndicator;
-	}
-	public String getEntityCode() {
-		return entityCode;
-	}
-	public void setEntityCode(String entityCode) {
-		this.entityCode = entityCode;
-	}
-	public String getAccountId() {
-		return accountId;
-	}
-	public void setAccountId(String accountId) {
-		this.accountId = accountId;
-	}
-	public Date getSystemDate() {
-		return systemDate;
-	}
-	public void setSystemDate(Date systemDate) {
-		this.systemDate = systemDate;
-	}
-	public String getReversal() {
-		return reversal;
-	}
-	public void setReversal(String reversal) {
-		this.reversal = reversal;
-	}
-	public String getTransactionAssetType() {
-		return transactionAssetType;
-	}
-	public void setTransactionAssetType(String transactionAssetType) {
-		this.transactionAssetType = transactionAssetType;
-	}
-	public String getOperationDate() {
-		return operationDate;
-	}
-	public void setOperationDate(String operationDate) {
-		this.operationDate = operationDate;
-	}
-	public String getRubricAccountId() {
-		return rubricAccountId;
-	}
-	public void setRubricAccountId(String rubricAccountId) {
-		this.rubricAccountId = rubricAccountId;
-	}
-	public String getTransactionAmount() {
-		return transactionAmount;
-	}
-	public void setTransactionAmount(String transactionAmount) {
-		this.transactionAmount = transactionAmount;
-	}
-	public Date getValueDate() {
-		return valueDate;
-	}
-	public void setValueDate(Date valueDate) {
-		this.valueDate = valueDate;
-	}
-	public Date getExpiryDate() {
-		return expiryDate;
-	}
-	public void setExpiryDate(Date expiryDate) {
-		this.expiryDate = expiryDate;
-	}
-	public String getContractTypeId() {
-		return contractTypeId;
-	}
-	public void setContractTypeId(String contractTypeId) {
-		this.contractTypeId = contractTypeId;
-	}
-	public String getOriginalContractId() {
-		return originalContractId;
-	}
-	public void setOriginalContractId(String originalContractId) {
-		this.originalContractId = originalContractId;
-	}
-	public String getNumberOfDays() {
-		return numberOfDays;
-	}
-	public void setNumberOfDays(String numberOfDays) {
-		this.numberOfDays = numberOfDays;
-	}
-	public String getBaseRate() {
-		return baseRate;
-	}
-	public void setBaseRate(String baseRate) {
-		this.baseRate = baseRate;
-	}
-	public String getInterestRate() {
-		return interestRate;
-	}
-	public void setInterestRate(String interestRate) {
-		this.interestRate = interestRate;
-	}
-	public String getMargin() {
-		return margin;
-	}
-	public void setMargin(String margin) {
-		this.margin = margin;
-	}
-	public String getTaxRate() {
-		return taxRate;
-	}
-	public void setTaxRate(String taxRate) {
-		this.taxRate = taxRate;
-	}
-	public String getFeeRate() {
-		return feeRate;
-	}
-	public void setFeeRate(String feeRate) {
-		this.feeRate = feeRate;
-	}
-	public String getCommissionRate() {
-		return commissionRate;
-	}
-	public void setCommissionRate(String commissionRate) {
-		this.commissionRate = commissionRate;
-	}
-	public String getContractReference() {
-		return contractReference;
-	}
-	public void setContractReference(String contractReference) {
-		this.contractReference = contractReference;
-	}
-	public String getContractDescription() {
-		return contractDescription;
-	}
-	public void setContractDescription(String contractDescription) {
-		this.contractDescription = contractDescription;
-	}
-	public String getTransactionCurrencyCd() {
-		return transactionCurrencyCd;
-	}
-	public void setTransactionCurrencyCd(String transactionCurrencyCd) {
-		this.transactionCurrencyCd = transactionCurrencyCd;
-	}
+	public class Transaction {
+		private String businessSystem;
+		private String deleteIndicator;
+		private String entityCode;
+		private String accountId;
+		private Date systemDate;
+		private String reversal;
+		private String transactionAssetType;
+		private String operationDate;
+		private String rubricAccountId;
+		private String transactionAmount;
+		private Date valueDate;
+		private Date expiryDate;
+		private String contractTypeId;
+		private String originalContractId;
+		private String numberOfDays;
+		private String baseRate;
+		private String interestRate;
+		private String margin;
+		private String taxRate;
+		private String feeRate;
+		private String commissionRate;
+		private String contractReference;
+		private String contractDescription;                             
+		private String transactionCurrencyCd;
+		public String getBusinessSystem() {
+			return businessSystem;
+		}
+		public void setBusinessSystem(String businessSystem) {
+			this.businessSystem = businessSystem;
+		}
+		public String getDeleteIndicator() {
+			return deleteIndicator;
+		}
+		public void setDeleteIndicator(String deleteIndicator) {
+			this.deleteIndicator = deleteIndicator;
+		}
+		public String getEntityCode() {
+			return entityCode;
+		}
+		public void setEntityCode(String entityCode) {
+			this.entityCode = entityCode;
+		}
+		public String getAccountId() {
+			return accountId;
+		}
+		public void setAccountId(String accountId) {
+			this.accountId = accountId;
+		}
+		public Date getSystemDate() {
+			return systemDate;
+		}
+		public void setSystemDate(Date systemDate) {
+			this.systemDate = systemDate;
+		}
+		public String getReversal() {
+			return reversal;
+		}
+		public void setReversal(String reversal) {
+			this.reversal = reversal;
+		}
+		public String getTransactionAssetType() {
+			return transactionAssetType;
+		}
+		public void setTransactionAssetType(String transactionAssetType) {
+			this.transactionAssetType = transactionAssetType;
+		}
+		public String getOperationDate() {
+			return operationDate;
+		}
+		public void setOperationDate(String operationDate) {
+			this.operationDate = operationDate;
+		}
+		public String getRubricAccountId() {
+			return rubricAccountId;
+		}
+		public void setRubricAccountId(String rubricAccountId) {
+			this.rubricAccountId = rubricAccountId;
+		}
+		public String getTransactionAmount() {
+			return transactionAmount;
+		}
+		public void setTransactionAmount(String transactionAmount) {
+			this.transactionAmount = transactionAmount;
+		}
+		public Date getValueDate() {
+			return valueDate;
+		}
+		public void setValueDate(Date valueDate) {
+			this.valueDate = valueDate;
+		}
+		public Date getExpiryDate() {
+			return expiryDate;
+		}
+		public void setExpiryDate(Date expiryDate) {
+			this.expiryDate = expiryDate;
+		}
+		public String getContractTypeId() {
+			return contractTypeId;
+		}
+		public void setContractTypeId(String contractTypeId) {
+			this.contractTypeId = contractTypeId;
+		}
+		public String getOriginalContractId() {
+			return originalContractId;
+		}
+		public void setOriginalContractId(String originalContractId) {
+			this.originalContractId = originalContractId;
+		}
+		public String getNumberOfDays() {
+			return numberOfDays;
+		}
+		public void setNumberOfDays(String numberOfDays) {
+			this.numberOfDays = numberOfDays;
+		}
+		public String getBaseRate() {
+			return baseRate;
+		}
+		public void setBaseRate(String baseRate) {
+			this.baseRate = baseRate;
+		}
+		public String getInterestRate() {
+			return interestRate;
+		}
+		public void setInterestRate(String interestRate) {
+			this.interestRate = interestRate;
+		}
+		public String getMargin() {
+			return margin;
+		}
+		public void setMargin(String margin) {
+			this.margin = margin;
+		}
+		public String getTaxRate() {
+			return taxRate;
+		}
+		public void setTaxRate(String taxRate) {
+			this.taxRate = taxRate;
+		}
+		public String getFeeRate() {
+			return feeRate;
+		}
+		public void setFeeRate(String feeRate) {
+			this.feeRate = feeRate;
+		}
+		public String getCommissionRate() {
+			return commissionRate;
+		}
+		public void setCommissionRate(String commissionRate) {
+			this.commissionRate = commissionRate;
+		}
+		public String getContractReference() {
+			return contractReference;
+		}
+		public void setContractReference(String contractReference) {
+			this.contractReference = contractReference;
+		}
+		public String getContractDescription() {
+			return contractDescription;
+		}
+		public void setContractDescription(String contractDescription) {
+			this.contractDescription = contractDescription;
+		}
+		public String getTransactionCurrencyCd() {
+			return transactionCurrencyCd;
+		}
+		public void setTransactionCurrencyCd(String transactionCurrencyCd) {
+			this.transactionCurrencyCd = transactionCurrencyCd;
+		}
 
 
-}
+	}
 
 -----------------------------------------------------
 VisibilityServiceAgent
